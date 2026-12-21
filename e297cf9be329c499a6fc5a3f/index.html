@@ -16,7 +16,10 @@ form.addEventListener("submit",async e=>{
     const clear=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes(envelope.iv)},key,bytes(envelope.data));
     const page=new TextDecoder().decode(clear);
     if(!/^<!doctype html>/i.test(page))throw new Error("invalid envelope");
-    document.open();document.write(page);document.close();
+    // Route user-started music and effects through the iPhone media channel.
+    const playbackScript = '<script>window.addEventListener("click", function () { try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {} }, {capture:true,once:true});<\/script>';
+    const pageWithMediaAudio = page.replace(/<head\b[^>]*>/i, function (head) { return head + playbackScript; });
+    document.open();document.write(pageWithMediaAudio);document.close();
   }catch(err){status.textContent="Der PIN passt nicht. Bitte versuche es erneut.";field.value="";field.focus();button.disabled=false;button.textContent="Reise freischalten"}
 });
 </script></body></html>
