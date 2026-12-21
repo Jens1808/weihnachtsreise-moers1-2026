@@ -20,12 +20,21 @@ form.addEventListener("submit",async e=>{
     const setJourneyPlayback = () => {
       try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) {}
     };
-    setJourneyPlayback();
+    // Route the already authorized journey's mixer through an ordinary media element on iOS.
+    const mixerAnchor = "master.connect(ctx.destination);";
+    const initAnchor = "function initAudio(){";
+    const resumeAnchor = " if(ctx.state!==\"running\")ctx.resume().then(()=>{ensureMusic();syncEffects()}).catch(()=>tell(\"Tippe auf Ton, um den Ton zu aktivieren.\"));";
+    const mediaMixerFunctions = "let journeyMediaOutput=null, journeyMediaDestination=null;\nfunction connectJourneyMixer(){\n const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform===\"MacIntel\"&&navigator.maxTouchPoints>1);\n if(ios&&typeof ctx.createMediaStreamDestination===\"function\"){\n  try{\n   const output=document.createElement(\"audio\"), destination=ctx.createMediaStreamDestination();\n   output.playsInline=true;output.hidden=true;output.srcObject=destination.stream;\n   master.connect(destination);document.body.append(output);\n   journeyMediaOutput=output;journeyMediaDestination=destination;return;\n  }catch(_){}\n }\n master.connect(ctx.destination);\n}\nfunction startJourneyMedia(){\n const output=journeyMediaOutput;\n if(!output||!output.paused)return;\n const fallback=()=>{\n  if(journeyMediaOutput!==output)return;\n  journeyMediaOutput=null;\n  try{master.disconnect(journeyMediaDestination)}catch(_){}\n  master.connect(ctx.destination);\n  output.srcObject=null;output.remove();\n };\n try{const playing=output.play();if(playing)playing.catch(fallback)}catch(_){fallback()}\n}\n";
+    const mediaReady = [mixerAnchor,initAnchor,resumeAnchor].every(anchor => page.split(anchor).length===2);
+    const mediaPage = mediaReady ? page.replace(mixerAnchor,"connectJourneyMixer();")
+      .replace(initAnchor, () => mediaMixerFunctions + initAnchor)
+      .replace(resumeAnchor, () => resumeAnchor + "\n startJourneyMedia();") : page;
+    if(!mediaReady)setJourneyPlayback();
     document.open();
-    document.write(page);
+    document.write(mediaPage);
     document.close();
-    setJourneyPlayback();
-    window.addEventListener("click", event => {
+    if(!mediaReady)setJourneyPlayback();
+    if(!mediaReady)window.addEventListener("click", event => {
       if (event.target instanceof Element && event.target.closest("button")) setJourneyPlayback();
     }, true);
   }catch(err){status.textContent="Der PIN passt nicht. Bitte versuche es erneut.";field.value="";field.focus();button.disabled=false;button.textContent="Reise freischalten"}
